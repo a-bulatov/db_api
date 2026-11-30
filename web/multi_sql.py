@@ -1,6 +1,6 @@
 from datetime import datetime
 from ab_engine.env import DB_ENV
-from ab_engine.db.option import RAW, ONE
+from ab_engine.db.option import RAW, JSON
 from asyncio import sleep
 import asyncio, json
 
@@ -10,7 +10,7 @@ def get_sql(script:list | str, version=None):
         script = script.split("\n")
         for i, x in enumerate(script):
             script[i] = f"{x}\n"
-    line, query, status, buf = "", [], "", ""
+    line, query, status, buf, in_quot = "", [], "", "", False
     if version is not None:
         version = float(version)
 
@@ -52,9 +52,14 @@ def get_sql(script:list | str, version=None):
 
     while script:
         ch = get_ch()
+
         if status:
             if line.endswith(status):
                 status = ""
+        elif ch == "'":
+            in_quot = not in_quot
+        elif in_quot:
+            continue
         elif ch == ";":
             line = line.strip()
             query.append(line)
@@ -130,11 +135,19 @@ class MultiQuery:
                     st = "<br>".join(st)
                     yield {"data": json.dumps({"type":"query", "val":st})}
                     notify.clear()
-                    ret = await env.sql(q, RAW)
+                    if q.endswith(";"): q = q[:-1]
+                    if q.endswith("!"):
+                        q = q[:-1]
+                        ret = await env.sql(q, RAW, JSON)
+                        if len(ret)==1 and "error" in ret:
+                            raise Exception(str(ret["error"]))
+                        ret = [ret,]
+                    else:
+                        ret = await env.sql(q, RAW)
                     st = '<br>'.join(notify)
                     if st:
                         yield {"data":json.dumps({'type': 'notify', 'val':st}) }
-                    if isinstance(ret, list) and len(ret)==1 and len(ret[0]):
+                    if isinstance(ret, list) and len(ret) == 1 and len(ret[0]):
                         ret = ret[0]
                         st = str(ret[tuple(ret.keys())[0]])
                     else:

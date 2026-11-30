@@ -99,10 +99,10 @@ def check_json(text: str):
 
 class StaticFiles:
     def __init__(self, zip_path: str):
-        self._zip_path = zip_path
+        self._zip_path = str(Path(__file__).parent.parent / zip_path)
 
     async def __call__(self, scope, receive, send):
-        path = scope['path'].lstrip('/').split('/',1)[1]
+        path = scope['path'].lstrip('/').split('/', 1)[1]
         mime = guess_type(path)[0] or "text/plain"
         try:
             if self._zip_path.endswith(".zip"):
@@ -120,7 +120,8 @@ class StaticFiles:
             await response(scope, receive, send)
 
 def html(file_name):
-    with open(file_name) as f:
+    x = Path(__file__).parent.parent / file_name
+    with open(str(x)) as f:
         page = f.read()
     return page_replaces(page)
 

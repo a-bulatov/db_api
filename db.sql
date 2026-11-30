@@ -385,7 +385,7 @@ create function meta.sheet_set(f_params jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
 AS 
-$meta_sheet_set__2026_10_08$
+$meta_sheet_set__2026_10_09$
 declare
     v_sheet record;
     v_column record;
@@ -520,6 +520,7 @@ begin
         select
             a.id,
             attr.name,
+            attr."type",
             coalesce(t.id, a.type_id) type_id,
             coalesce(attr.title, a.title) title,
             coalesce(attr.reference, (attr.defs ->>'reference_guid')::uuid::varchar) ref_guid,
@@ -543,7 +544,9 @@ begin
         left join meta.data_type t on t.key = attr.type
         order by attr.npp
     loop
-        if v_column.type_key in ('R','M') then
+        if v_column.type_id is null then
+             return jsonb_build_object('error', format('Задан несуществующий тип %s для поля %s', v_column."type", v_column.name));
+        elseif v_column.type_key in ('R','M') then
              select a.id into v_column.ref_attribute_id
              from meta.attribute a
              inner join meta.entity e on e.guid = v_column.ref_guid::uuid and  a.entity_id = e.id and a.name = v_column.ref_names;
@@ -602,7 +605,7 @@ begin
         where e.id = v_sheet.id
     );
 end;
-$meta_sheet_set__2026_10_08$;
+$meta_sheet_set__2026_10_09$;
 
 create function meta.sheet_get(f_params jsonb)
  RETURNS jsonb
@@ -2986,8 +2989,7 @@ create function meta.class_set(f_params jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
 AS 
-
-$meta_class_set__2026_10_08$
+$meta_class_set__2026_10_09$
 declare
     v_class record;
     v_attr record;
@@ -3000,7 +3002,6 @@ begin
              then null::jsonb
             else (f_params->'attributes')
          end attrs,
-         coalesce((f_params->>'visible')::boolean, cl.visible, true) visible,
          coalesce((f_params->>'description'), cl.description) "description",
          e.f_read is not null custom_read,
          e.title table_title,
@@ -3036,14 +3037,14 @@ begin
         update meta.class set 
             title = v_class.title,
             description = v_class.description
-        where id = v_class.id;
+        where meta.class.id = v_class.id;
     end if;
     
     if v_class.entity_guid is null then
-        select guid 
+        select e.guid 
         into v_class.entity_guid
-        from meta.entity 
-        where id = v_class.entity_id;
+        from meta.entity e
+        where e.id = v_class.entity_id;
     end if;
     
     if f_params ? 'tag' then
@@ -3051,8 +3052,8 @@ begin
     end if;
     
     if v_class.is_new then
-        insert into meta.class(guid, parent_id, title, entity_id, description, visible)
-        values(v_class.guid, v_class.parent_id, v_class.title, v_class.entity_id, v_class.description, v_class.visible)
+        insert into meta.class(guid, parent_id, title, entity_id, description, tag)
+        values(v_class.guid, v_class.parent_id, v_class.title, v_class.entity_id, v_class.description, v_class.tag)
         returning id into v_class.id;
         if v_class.attrs is null and v_class.parent_id is null then
             /* атрибуты явно не заданы. присвоить атрибуты таблицы с данными */
@@ -3061,6 +3062,12 @@ begin
             from meta.attribute a
             where a.entity_id = v_class.entity_id;
         end if;
+    else        
+        update meta.class set
+          tag = v_class.tag,
+          title = v_class.title,
+          description = v_class.description
+        where id = v_class.id;
     end if;
     
     if v_class.attrs is not null then for v_attr in
@@ -3126,7 +3133,7 @@ begin
     left join meta.entity e on e.id = c.entity_id
     where c.id = v_class.id);
 end;
-$meta_class_set__2026_10_08$;
+$meta_class_set__2026_10_09$;
 
 create function meta.class_get(f_params jsonb)
  RETURNS jsonb

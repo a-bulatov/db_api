@@ -93,14 +93,14 @@ async def db_model(area):
         mermaid += "\n    }\n"
     for x in shemas["links"]:
         mermaid += f'    {x["from"]} }}o--o| {x["to"]}:{x["col"]}\n'
-    return f"""<html>
+    return """<html>
   <body>
-    <pre class="mermaid">{ mermaid }
+    <pre class="mermaid">""" + mermaid + """
     </pre>
 
     <script type="module">
-      import mermaid from '{{{{PREFIX}}}}/mermaid/mermaid.esm.min.mjs';
-      mermaid.initialize({{ startOnLoad: true }});
+      import mermaid from '/*/PREFIX/*//mermaid/mermaid.esm.min.mjs';
+      mermaid.initialize({ startOnLoad: true, flowchart: { curve: 'step' } });
     </script>
   </body>
 </html>"""

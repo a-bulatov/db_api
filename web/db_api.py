@@ -192,7 +192,7 @@ comment on schema "{inf.name}" is {"NULL" if inf.comment is None else "'"+inf.co
 
 /*
 
-drop schema if exist "{inf.name}" cascade; -- удалить  схему и связанные объекты в других схемах
+drop schema if exists "{inf.name}" cascade; -- удалить  схему и связанные объекты в других схемах
 
 grant usage on schema "{inf.name}" to <пользователь>; -- дать права на использование схемы
 grant create on schema "{inf.name}" to <пользователь>; -- дать права на создание объектов в схеме
@@ -567,56 +567,6 @@ alter table {attr.table_name} add column {attr.attribute_name} {attr.data_type}"
         ret["key"] = x.key_fld
         return ret
 
-    def do_save_fn_old(self, sql_b64:str, **kwargs):
-        sql_b64 = b64decode(sql_b64).decode("utf-8").strip()
-        if not sql_b64.endswith("$"): return {}
-        sql_b64, fname = f'${sql_b64[:-1]}'.rsplit('$', 1)
-        fname, sql_b64 = sql_b64[1:].split(f"${fname}$",1)
-        fname, fdefs = fname.split("(", 1)
-        fl , fname = fname.rsplit(" ", 1) # имя функции без create
-        fl = Path(Config().defaults["script"])
-        with open(fl, "r") as f:
-            data = f.read()
-        pos = 0
-        while True:
-            x = data.find(fname, pos + 1)
-            if x < 0:
-                pos = None
-                break
-            pos = x
-            x -= 1
-            if data[x] not in "\n\r\t ":
-                continue
-            while data[x] in "\n\r\t ":
-                x -= 1
-            for c in F_CHK:
-                if data[x]==c:
-                    x -= 1
-                else:
-                    break
-                if c == "e":
-                    x = -1
-                    break
-            if x < 0:
-                break
-        if pos is None:
-            # функуция не найдена
-            left_data = f"{data}\n\ncreate function "
-            right_data = ";\n"
-        else:
-            # в pos начало имени фукнкциии
-            left_data = data[:pos]
-            data, right_data = data[pos:].split("$", 1)
-            data, right_data = right_data.split("$", 1)
-            # в data ограничитель строки без $
-            data, right_data = right_data.split(f"${data}$", 1)
-        # в left_data то что должно быть до имени функции, в right_data то что после функции
-        x = f"${fname.replace('.','_')}__{datetime.now().strftime('%Y_%m_%d')}$"
-        # !!Доделать!! обработку ситуации, когда у функции есть комментарий
-        data = left_data + fname + "(" + fdefs + x + sql_b64 + x + right_data
-        self.do_save_script(data=data)
-        return {}
-
     def do_save_fn(self, sql_b64:str, **kwargs):
         sql_b64 = b64decode(sql_b64).decode("utf-8").strip()
         sql_b64 = sql_b64.split('$',2)
@@ -694,7 +644,9 @@ alter table {attr.table_name} add column {attr.attribute_name} {attr.data_type}"
         tmp = right_data.split(";", 1)
         q = tmp[0].strip()
         if q!='':
-            if q[:20].lower() != "comment on function " or len(tmp) < 2: return right_data
+            if q[:20].lower() != "comment on function " or len(tmp) < 2:
+                right_data = f"comment on function {fname}({fdefs}) {comment}\n\n{right_data}"
+                return right_data
             q = q[20:].split("(",1)[0].strip()
             if q != fname: return right_data
         right_data = tmp[-1]
@@ -714,7 +666,8 @@ alter table {attr.table_name} add column {attr.attribute_name} {attr.data_type}"
         if data is None:
             data = b64decode(sql_b64).decode("utf-8").strip()
         fl = Path(Config().defaults["script"])
-        shutil.copy(str(fl), str(fl.parent / f"{fl.stem} bak_{datetime.now().strftime('%Y_%m_%d_%H_%M_%S')}{fl.suffix}"))
+        if fl.exists():
+            shutil.copy(str(fl), str(fl.parent / f"{fl.stem} bak_{datetime.now().strftime('%Y_%m_%d_%H_%M_%S')}{fl.suffix}"))
         with open(fl, "w") as f:
             f.write(data.strip())
 
@@ -853,7 +806,7 @@ alter table {attr.table_name} add column {attr.attribute_name} {attr.data_type}"
                 field["options"] = { "arrows": True }
             elif x.typcategory == "N":
                 field["type"] = "float"
-            elif x.typname in ("json", 'jsonb'):
+            elif x.typname in ("json", 'jsonb', 'text'):
                 field["type"] = "textarea"
 
             if  x.arg_name!=x.title:
@@ -892,11 +845,6 @@ alter table {attr.table_name} add column {attr.attribute_name} {attr.data_type}"
 
             if val is None:
                 val = "NULL"
-            elif x.data_type.endswith("[]"):
-                if val.startswith("["):
-                    val = f"'{{{val[1:-1]}}}'"
-                else:
-                    val = "NULL"
             elif x.typcategory in ('N','B'):
                 val = f"{data[x.arg_name]}"
             else:
