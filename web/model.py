@@ -1,5 +1,6 @@
 from ab_engine.env import DB_ENV
 from ab_engine.db.option import ONE, JSON
+from pathlib import Path
 
 async def db_model(area):
     async with DB_ENV() as env:
@@ -92,15 +93,9 @@ async def db_model(area):
             mermaid += f'        {t}\n'
         mermaid += "\n    }\n"
     for x in shemas["links"]:
-        mermaid += f'    {x["from"]} }}o--o| {x["to"]}:{x["col"]}\n'
-    return """<html>
-  <body>
-    <pre class="mermaid">""" + mermaid + """
-    </pre>
-
-    <script type="module">
-      import mermaid from '/*/PREFIX/*//mermaid/mermaid.esm.min.mjs';
-      mermaid.initialize({ startOnLoad: true, flowchart: { curve: 'step' } });
-    </script>
-  </body>
-</html>"""
+        mermaid += f'    {x["from"]} }}o--|| {x["to"]}:{x["col"]}\n'
+    df = Path(__file__).parent / "mermaid.html"
+    with df.open("r", encoding="utf-8") as f:
+        data = f.read()
+    data = data.replace("/*/MERMAID/*/", mermaid)
+    return data

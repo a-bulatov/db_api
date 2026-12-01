@@ -186,6 +186,7 @@ def admin_routes(url_prefix:str="", use_db=True) -> list[Route]:
         Route(url_prefix+"/codemirror/{path:path}", endpoint=StaticFiles("web/lib/codemirror.zip")),
         Route(url_prefix+"/mermaid/{path:path}", endpoint=StaticFiles("web/lib/mermaid.zip")),
         Route(url_prefix+"/web_ui/{path:path}", endpoint=StaticFiles("web/lib/web2ui.zip")),
+        Route(url_prefix + "/svg-pan-zoom/{path:path}", endpoint=StaticFiles("web/lib/svg-pan-zoom.zip")),
         Route(url_prefix+"/js/{path:path}",  endpoint=StaticFiles("web/js")),
     ]
     if use_db:

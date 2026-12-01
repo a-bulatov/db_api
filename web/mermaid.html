@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Модель данных</title>
+
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    .toolbar { margin-bottom: 10px; display: flex; gap: 8px; }
+    button {
+      padding: 8px 12px;
+      cursor: pointer;
+      background: #f0f0f0;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button:hover { background: #e0e0e0; }
+    #diagram-container {
+      width: 100%;
+      height: 100vh;
+    }
+    /* Важно для корректной работы svg-pan-zoom */
+    #diagram-container svg {
+      width: 100%;
+      height: 100%;
+      max-width: none !important;
+    }
+  </style>
+  <link rel="stylesheet"  type="text/css" href="/*/PREFIX/*//web_ui/w2ui-2.0.min.css"/>
+  <script type="text/javascript" src="/*/PREFIX/*//svg-pan-zoom/svg-pan-zoom.min.js"></script>
+</head>
+<body>
+
+  <!-- Панель инструментов -->
+  <div class="toolbar">
+    <button class="w2ui-btn action" id="zoom-in">➕ Приблизить</button>
+    <button class="w2ui-btn action" id="zoom-out">➖ Отдалить</button>
+    <button class="w2ui-btn action" id="reset">🔄 Сбросить</button>
+    <button class="w2ui-btn action" id="export-svg">💾 Скачать SVG</button>
+    <button class="w2ui-btn action" id="export-png">🖼️ Скачать PNG</button>
+  </div>
+
+  <!-- Контейнер для диаграммы -->
+  <div id="diagram-container"></div>
+
+  <script type="module">
+    // 1. Инициализация Mermaid (отключаем автозапуск)
+    import mermaid from '/*/PREFIX/*//mermaid/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+
+    const graphDefinition = `/*/MERMAID/*/`;
+
+    let panZoomInstance = null;
+
+    // 2. Рендеринг диаграммы и подключение навигации
+    async function renderDiagram() {
+      const container = document.getElementById('diagram-container');
+      const { svg } = await mermaid.render('mermaid-svg', graphDefinition);
+      container.innerHTML = svg;
+
+      const svgElement = container.querySelector('svg');
+
+      // Подключаем svg-pan-zoom
+      panZoomInstance = svgPanZoom(svgElement, {
+        zoomEnabled: true,
+        controlIconsEnabled: false, // Используем свои кнопки
+        fit: true,
+        center: true,
+        minZoom: 0.2,
+        maxZoom: 10
+      });
+    }
+
+    renderDiagram();
+
+    // 3. Обработчики кнопок навигации
+    document.getElementById('zoom-in').addEventListener('click', () => panZoomInstance?.zoomIn());
+    document.getElementById('zoom-out').addEventListener('click', () => panZoomInstance?.zoomOut());
+    document.getElementById('reset').addEventListener('click', () => {
+      panZoomInstance?.resetZoom();
+      panZoomInstance?.center();
+    });
+
+    // 4. Экспорт в SVG
+    document.getElementById('export-svg').addEventListener('click', () => {
+      const svgElement = document.querySelector('#diagram-container svg');
+      // Клонируем SVG, чтобы сбросить текущий зум/сдвиг перед сохранением
+      const clonedSvg = svgElement.cloneNode(true);
+      const viewport = clonedSvg.querySelector('.svg-pan-zoom_viewport');
+      if (viewport) viewport.removeAttribute('transform');
+
+      const svgData = new XMLSerializer().serializeToString(clonedSvg);
+      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      downloadFile(URL.createObjectURL(blob), 'diagram.svg');
+    });
+
+    // 5. Экспорт в PNG
+    document.getElementById('export-png').addEventListener('click', () => {
+      const svgElement = document.querySelector('#diagram-container svg');
+      const clonedSvg = svgElement.cloneNode(true);
+      const viewport = clonedSvg.querySelector('.svg-pan-zoom_viewport');
+      if (viewport) viewport.removeAttribute('transform');
+
+      // Получаем реальные размеры диаграммы
+      const bbox = svgElement.getBBox();
+      const width = bbox.width + 40;
+      const height = bbox.height + 40;
+      clonedSvg.setAttribute('width', width);
+      clonedSvg.setAttribute('height', height);
+
+      const svgData = new XMLSerializer().serializeToString(clonedSvg);
+      const img = new Image();
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        // Увеличиваем масштаб (x2) для четкости на Retina-экранах
+        const scale = 2;
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+
+        // Заливаем белый фон (иначе будет прозрачным)
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+
+        URL.revokeObjectURL(url);
+        downloadFile(canvas.toDataURL('image/png'), 'diagram.png');
+      };
+      img.src = url;
+    });
+
+    // Вспомогательная функция скачивания
+    function downloadFile(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+  </script>
+</body>
+</html>
